@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.5](https://github.com/ilien-dev/ogmios/compare/v0.40.4...v0.40.5) (2026-11-29)
+
+
+### Bug Fixes
+
+* ask each card for the word it shows, in the form it shows ([#113](https://github.com/ilien-dev/ogmios/issues/113)) ([55391d4](https://github.com/ilien-dev/ogmios/commit/55391d45064b9f061dc2c31eff465de7161eeab8))
+
 ## [0.40.4](https://github.com/ilien-dev/ogmios/compare/v0.40.3...v0.40.4) (2026-11-27)
 
 
