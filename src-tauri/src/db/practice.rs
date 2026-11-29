@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection};
 
-use super::words::{as_called, Used, OF_SENSE, SAME_FORM, SENSE_ORDER};
+use super::words::{as_called, unsaid, Used, OF_SENSE, SAME_FORM, SENSE_ORDER};
 use super::{found, new_id, parse_ts, ts};
 use crate::agent::protocol::RelatedWord;
 use crate::books::practice::{Answer, Asked, SessionWord};
@@ -75,8 +75,13 @@ pub struct WordRow {
     /// The shown translations in the form the word is called by, in the
     /// same order ("jurado" for "jurar", of "sworn"): what a verb called by
     /// another form than its base form is shown as. None for any other
-    /// word, and until a model said them all (`db::words::put_in_form`).
+    /// word, and until a model said one of them (`db::words::put_in_form`).
     pub in_form: Option<Vec<String>>,
+    /// The shown translations nobody said in that form yet, in their base
+    /// form: a synonym another chapter added to the sense since. They are
+    /// not shown beside [`Self::in_form`], and are right in any form but
+    /// their base form. Empty while `in_form` is none.
+    pub unsaid: Vec<String>,
     /// The other forms its translations say the same in, beside
     /// [`Self::in_form`]: "juraba" beside "juró", empty for a form that has
     /// no other (`db::words::put_also`). None while that is none, and until
@@ -349,6 +354,10 @@ pub fn word(conn: &Connection, id: &str) -> Result<WordRow> {
         &said,
         !called_in_form(called, (&forms, &sentence), part_of_speech, verb_form),
     );
+    let unsaid = match in_form {
+        Some(_) => unsaid(&shown, &said),
+        None => Vec::new(),
+    };
     let also = also.filter(|_| in_form.is_some());
     let persons = looked
         .persons
@@ -377,6 +386,7 @@ pub fn word(conn: &Connection, id: &str) -> Result<WordRow> {
         translations,
         shown,
         in_form,
+        unsaid,
         also,
         english,
         added: match super::senses::of(conn, id)? {

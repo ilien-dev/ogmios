@@ -545,7 +545,89 @@ pub fn inflects(part: Option<PartOfSpeech>) -> bool {
 /// stem when the word `inflects`, which also drops the pronoun leading a
 /// reflexive verb. A form of "to be" or a pronoun alone stays: it is the
 /// whole answer. A language without a table keeps its words as they are.
-fn roots(text: &str, (lang, inflects): (&str, bool), spelling: Spelling) -> Vec<String> {
+fn roots(text: &str, native: (&str, bool), spelling: Spelling) -> Vec<String> {
+    let stemmer = stemmer(native);
+    meant_words(text, native)
+        .iter()
+        .map(|word| stem(word, stemmer.as_ref(), spelling))
+        .collect()
+}
+
+/// The stemmer of a language for a word that `inflects`; none otherwise.
+fn stemmer((lang, inflects): (&str, bool)) -> Option<Stemmer> {
+    let lang = primary(lang);
+    STEMMERS
+        .iter()
+        .find(|(tag, _)| inflects && *tag == lang)
+        .map(|(_, algorithm)| Stemmer::create(*algorithm))
+}
+
+/// A word brought to its stem, as `spelling` compares it.
+fn stem(word: &str, stemmer: Option<&Stemmer>, spelling: Spelling) -> String {
+    let stem = stemmer.map_or_else(
+        || word.to_owned(),
+        |stemmer| stemmer.stem(word).into_owned(),
+    );
+    match spelling {
+        Spelling::Lenient => plain(&stem),
+        Spelling::Strict => stem,
+    }
+}
+
+/// The vowels of the learner's language with the accent a verb ending
+/// takes.
+const ACCENTED: [(char, char); 5] = [('a', 'á'), ('e', 'é'), ('i', 'í'), ('o', 'ó'), ('u', 'ú')];
+
+/// A word typed without an accent, as it may be written with the one its
+/// ending takes: "respondí" and "respondió" for "respondi" and "respondio",
+/// "respondía" for "respondia", "responderán" for "responderan". A stemmer
+/// tells an ending by its accent, and lenient spelling never asks for one.
+/// None for a word that has an accent already, or in another language.
+fn with_accent(word: &str, lang: &str) -> Vec<String> {
+    if lang != "es" || !word.is_ascii() {
+        return Vec::new();
+    }
+    let accent = |at: usize| -> Option<String> {
+        let (index, letter) = word.char_indices().nth(at)?;
+        let (_, with) = ACCENTED.iter().find(|(plain, _)| *plain == letter)?;
+        Some(format!("{}{with}{}", &word[..index], &word[index + 1..]))
+    };
+    let len = word.len();
+    let mut found = Vec::new();
+    // The last vowel, before an "s" or an "n" too: "-í", "-ió", "-ás", "-án".
+    let last = if word.ends_with(['s', 'n']) {
+        len.checked_sub(2)
+    } else {
+        len.checked_sub(1)
+    };
+    found.extend(last.and_then(accent));
+    // The "i" of "-ía", "-ías", "-ían", "-íamos", "-íais".
+    if let Some(at) = word.rfind("ia").filter(|at| len - at <= 5) {
+        found.extend(accent(at));
+    }
+    found
+}
+
+/// [`roots`] of an answer typed without its accents: for each of its
+/// words, every stem it may have ([`with_accent`]).
+fn loose_roots(text: &str, native: (&str, bool)) -> Vec<Vec<String>> {
+    let stemmer = stemmer(native);
+    let lang = primary(native.0);
+    meant_words(text, native)
+        .iter()
+        .map(|word| {
+            let mut all = vec![stem(word, stemmer.as_ref(), Spelling::Lenient)];
+            for each in with_accent(word, &lang) {
+                all.push(stem(&each, stemmer.as_ref(), Spelling::Lenient));
+            }
+            all
+        })
+        .collect()
+}
+
+/// The words of an answer whose meaning is compared ([`roots`]), before
+/// they are brought to their stem.
+fn meant_words(text: &str, (lang, inflects): (&str, bool)) -> Vec<String> {
     let lang = primary(lang);
     // Accents are kept for the stemmer: an ending may be told by one.
     let mut words = normal(text, articles(&lang), Spelling::Strict);
@@ -567,22 +649,7 @@ fn roots(text: &str, (lang, inflects): (&str, bool), spelling: Spelling) -> Vec<
     if words.len() > 1 && copulas.contains(&plain(&words[0]).as_str()) {
         words.remove(0);
     }
-    let stemmer = STEMMERS
-        .iter()
-        .find(|(tag, _)| inflects && *tag == lang)
-        .map(|(_, algorithm)| Stemmer::create(*algorithm));
     words
-        .iter()
-        .map(|word| {
-            let stem = stemmer
-                .as_ref()
-                .map_or_else(|| word.clone(), |stemmer| stemmer.stem(word).into_owned());
-            match spelling {
-                Spelling::Lenient => plain(&stem),
-                Spelling::Strict => stem,
-            }
-        })
-        .collect()
 }
 
 /// Whether `answer` says what one of the `accepted` translations says, in
@@ -606,11 +673,21 @@ pub fn accepts_native(
     // The same letters as a translation, which `accepts` did not take: the
     // spelling counts and an accent is wrong. That is no other form.
     let written = normal(answer, articles(lang), Spelling::Lenient);
+    // Lenient, an ending is told without its accent too: "respondi".
+    let loose = match spelling {
+        Spelling::Lenient if native.1 => loose_roots(answer, native),
+        _ => Vec::new(),
+    };
     !given.is_empty()
         && accepted.iter().any(|translation| {
             let said = roots(translation, native, spelling);
             let as_written = normal(translation, articles(lang), Spelling::Lenient);
-            (said == given && as_written != written)
+            let unaccented = said.len() == loose.len()
+                && said
+                    .iter()
+                    .zip(&loose)
+                    .all(|(stem, any)| any.contains(stem));
+            ((said == given || unaccented) && as_written != written)
                 || (!native.1 && apart_in_number(&given, &said, lang))
                 // A stem does not always meet its plural ("similar",
                 // "similares"): the other number is the same word still.
@@ -1138,9 +1215,29 @@ fn spans(sentence: &str) -> Vec<Span> {
     found
 }
 
+/// Whether two words that follow each other in a sentence are one
+/// written word, joined by a hyphen: "lichen-like".
+fn joined(sentence: &str, left: &Span, right: &Span) -> bool {
+    matches!(&sentence[left.end..right.start], "-" | "\u{2011}")
+}
+
+/// Whether the words from `at` to `last` are only part of a longer written
+/// word, joined to the word before or after them by a hyphen: "lichen" in
+/// "lichen-like". That longer word is another word.
+fn inside(sentence: &str, words: &[Span], (at, last): (usize, usize)) -> bool {
+    let before = at
+        .checked_sub(1)
+        .is_some_and(|prev| joined(sentence, &words[prev], &words[at]));
+    let after = words
+        .get(last + 1)
+        .is_some_and(|next| joined(sentence, &words[last], next));
+    before || after
+}
+
 /// The sentence in pieces, with every occurrence of any of the word's
 /// `forms` marked and nothing else. A form that is not there as written (a
-/// phrasal verb split by its object) leaves the sentence unmarked.
+/// phrasal verb split by its object) leaves the sentence unmarked, and so
+/// does one that is only part of a longer hyphenated word ([`inside`]).
 pub fn mark(sentence: &str, forms: &[String]) -> Vec<SentencePart> {
     let mut runs: Vec<Vec<String>> = forms
         .iter()
@@ -1159,6 +1256,7 @@ pub fn mark(sentence: &str, forms: &[String]) -> Vec<SentencePart> {
             words
                 .get(at..at + run.len())
                 .is_some_and(|window| window.iter().map(|span| &span.token).eq(run.iter()))
+                && !inside(sentence, &words, (at, at + run.len() - 1))
         });
         let Some(run) = matched else {
             at += 1;
@@ -1176,6 +1274,97 @@ pub fn mark(sentence: &str, forms: &[String]) -> Vec<SentencePart> {
         parts.push(part(&sentence[plain_from..], false));
     }
     parts
+}
+
+/// The most words an object puts between the verb of a phrasal verb and
+/// the rest of it: "pull a menu up".
+const APART: usize = 4;
+
+/// The endings a sentence writes a verb with.
+const ENDINGS: [&str; 6] = ["", "s", "es", "d", "ed", "ing"];
+
+/// Whether `written` is `word` as a sentence may write a verb: itself, or
+/// with an ending, its last letter doubled or not ("pulled", "pulling",
+/// "setting" for "pull" and "set"). "pulley" is another word.
+fn written_as(written: &str, word: &str) -> bool {
+    written.strip_prefix(word).is_some_and(|ending| {
+        let doubled = word
+            .chars()
+            .last()
+            .and_then(|last| ending.strip_prefix(last))
+            .is_some_and(|rest| matches!(rest, "ed" | "ing"));
+        ENDINGS.contains(&ending) || doubled
+    })
+}
+
+/// Where the words of `run` are in `words` with others between its first
+/// and the rest ("pull" … "up" in "pull a menu up"): the place of the first
+/// word and of the rest, the nearest there is. None for a single word.
+fn apart(words: &[Span], run: &[String]) -> Option<(usize, usize)> {
+    let (first, rest) = run.split_first()?;
+    if rest.is_empty() {
+        return None;
+    }
+    (0..words.len()).find_map(|at| {
+        if !written_as(&words[at].token, first) {
+            return None;
+        }
+        (at + 2..=at + 1 + APART).find_map(|then| {
+            words
+                .get(then..then + rest.len())
+                .is_some_and(|window| window.iter().map(|span| &span.token).eq(rest.iter()))
+                .then_some((at, then))
+        })
+    })
+}
+
+/// Whether a form is another of the `runs` with its object inside it:
+/// "pull a menu up" for "pull up".
+fn holds_object(form: &[String], runs: &[Vec<String>]) -> bool {
+    runs.iter().any(|run| {
+        run.len() > 1
+            && form.len() > run.len()
+            && written_as(&form[0], &run[0])
+            && form.ends_with(&run[1..])
+    })
+}
+
+/// [`mark`], for showing the word in its sentence: a phrasal verb its
+/// object splits is marked in its two pieces ("**pull** a menu **up**"),
+/// whether or not a form has it with that object, so that the sentence
+/// says which of its words is asked, and only those. Never for a blank:
+/// two pieces are no one answer.
+pub fn mark_apart(sentence: &str, forms: &[String]) -> Vec<SentencePart> {
+    let mut runs: Vec<Vec<String>> = forms.iter().map(|form| tokens(form)).collect();
+    runs.sort_by_key(|run| std::cmp::Reverse(run.len()));
+    // The object between the two pieces is none of the word.
+    let own: Vec<String> = forms
+        .iter()
+        .filter(|form| !holds_object(&tokens(form), &runs))
+        .cloned()
+        .collect();
+    let whole = mark(sentence, &own);
+    if whole.iter().any(|part| part.marked) {
+        return whole;
+    }
+    let words = spans(sentence);
+    let Some((run, (at, then))) = runs
+        .iter()
+        .find_map(|run| apart(&words, run).map(|found| (run, found)))
+    else {
+        return mark(sentence, forms);
+    };
+    let (head, tail) = (&words[at], (&words[then], &words[then + run.len() - 2]));
+    vec![
+        part(&sentence[..head.start], false),
+        part(&sentence[head.start..head.end], true),
+        part(&sentence[head.end..tail.0.start], false),
+        part(&sentence[tail.0.start..tail.1.end], true),
+        part(&sentence[tail.1.end..], false),
+    ]
+    .into_iter()
+    .filter(|part| !part.text.is_empty())
+    .collect()
 }
 
 /// The sentence for asking the word itself: every occurrence of its `forms`
@@ -1824,6 +2013,32 @@ mod tests {
         assert!(in_forms("jurada", &sworn, ("es", true), lenient));
         assert!(!in_forms("jurada", &sworn, ("es", false), lenient));
         assert!(!in_forms("juraba", &sworn, ("es", true), lenient));
+    }
+
+    #[test]
+    fn a_form_typed_without_its_accent_is_still_a_form_of_its_verb() {
+        let verb = |answer: &str, spelling| {
+            let base = ["responder".to_owned(), "contestar".to_owned()];
+            accepts_native(answer, &base, ("es", true), spelling)
+        };
+        for answer in [
+            "respondí",
+            "respondi",
+            "respondio",
+            "respondia",
+            "respondian",
+            "contesto",
+            "conteste",
+            "responderan",
+        ] {
+            assert!(verb(answer, Spelling::Lenient), "{answer}");
+        }
+        // The learner asked for spelling to count: the accent is the form.
+        assert!(verb("respondí", Spelling::Strict));
+        assert!(!verb("respondi", Spelling::Strict));
+        // Another word stays another word, with an accent or without.
+        assert!(!verb("respiro", Spelling::Lenient));
+        assert!(!verb("contento", Spelling::Lenient));
     }
 
     #[test]
@@ -2560,7 +2775,84 @@ mod tests {
             marked("The peephole.", &["peep"]),
             pieces(&[("The peephole.", false)])
         );
+        // Nor is part of a longer word a hyphen joins: that is another word.
+        assert_eq!(
+            marked("Green, lichen-like growths.", &["lichen"]),
+            pieces(&[("Green, lichen-like growths.", false)])
+        );
+        assert_eq!(
+            marked("A lichen-like lichen.", &["lichen"]),
+            pieces(&[("A lichen-like ", false), ("lichen", true), (".", false)])
+        );
+        assert_eq!(
+            marked("Green, lichen-like growths.", &["lichen-like"]),
+            pieces(&[
+                ("Green, ", false),
+                ("lichen-like", true),
+                (" growths.", false)
+            ])
+        );
         assert_eq!(marked("", &["peep"]), pieces(&[]));
+    }
+
+    #[test]
+    fn a_phrasal_verb_its_object_splits_is_marked_in_its_two_pieces_to_be_shown() {
+        let apart = |sentence: &str, forms: &[&str]| {
+            let forms: Vec<String> = forms.iter().map(|form| (*form).to_owned()).collect();
+            let parts = mark_apart(sentence, &forms);
+            let whole: String = parts.iter().map(|part| part.text.as_str()).collect();
+            assert_eq!(whole, sentence, "the pieces are the sentence");
+            parts
+                .into_iter()
+                .map(|part| (part.text, part.marked))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            apart("Menu? I wondered how to pull a menu up.", &["pull up"]),
+            pieces(&[
+                ("Menu? I wondered how to ", false),
+                ("pull", true),
+                (" a menu ", false),
+                ("up", true),
+                (".", false)
+            ])
+        );
+        // A form that has it with its object is still two pieces.
+        assert_eq!(
+            apart("How to pull a menu up.", &["pull up", "pull a menu up"]),
+            pieces(&[
+                ("How to ", false),
+                ("pull", true),
+                (" a menu ", false),
+                ("up", true),
+                (".", false)
+            ])
+        );
+        // In another form of its verb, and at the very start and end.
+        assert_eq!(
+            apart("Pulled it up", &["pull up"]),
+            pieces(&[("Pulled", true), (" it ", false), ("up", true)])
+        );
+        // A form the sentence has as written is marked as ever.
+        assert_eq!(
+            apart("He pulled up a menu.", &["pull up", "pulled up"]),
+            pieces(&[("He ", false), ("pulled up", true), (" a menu.", false)])
+        );
+        // Too far apart, another word, or one word: nothing to mark.
+        assert_eq!(
+            apart("Pull the big red heavy old lever up.", &["pull up"]),
+            pieces(&[("Pull the big red heavy old lever up.", false)])
+        );
+        assert_eq!(
+            apart("The pulley went up.", &["pull up"]),
+            pieces(&[("The pulley went up.", false)])
+        );
+        assert_eq!(
+            apart("The peephole.", &["peep"]),
+            pieces(&[("The peephole.", false)])
+        );
+        // A blank is never in two pieces.
+        assert_eq!(blanked("How to pull a menu up.", &["pull up"]), None);
     }
 
     fn blanked(sentence: &str, forms: &[&str]) -> Option<Vec<(String, bool)>> {

@@ -19,7 +19,7 @@
 
 use rusqlite::Connection;
 
-use crate::books::practice::{accepts_native, inflects, mark};
+use crate::books::practice::{accepts_native, inflects, mark_apart};
 use crate::books::sentences::{few_words, fragment};
 use crate::books::spelling::Spelling;
 use crate::db::practice::WordRow;
@@ -113,7 +113,7 @@ fn hint(word: &WordRow, form: Option<VerbForm>, rival: &Rival, meaning: &str) ->
 fn context(word: &WordRow, sentence: Option<&Sentence>) -> Vec<crate::domain::SentencePart> {
     sentence
         .and_then(|each| in_place(each, Direction::Recognition))
-        .unwrap_or_else(|| mark(&word.sentence, &word.forms))
+        .unwrap_or_else(|| mark_apart(&word.sentence, &word.forms))
 }
 
 /// What an answer on step `rung` comes to. Only English → native is on the

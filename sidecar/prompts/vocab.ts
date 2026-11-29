@@ -53,9 +53,9 @@ Depth, judged against the learner's level:
 ${DEPTH_RULES[params.depth]}
 
 For each item:
-- lemma: the base form in English, lowercase: "run" for "ran", "child" for "children", "give up" for "gave up". A phrasal verb, an idiom or a fixed expression is one item, never split into its words. No leading "to" or article.
+- lemma: the base form in English, lowercase: "run" for "ran", "child" for "children", "give up" for "gave up". A phrasal verb, an idiom or a fixed expression is one item, never split into its words. So is a word made of words joined by a hyphen, and its lemma is that word written whole: "lichen-like" for "lichen-like growths", an adjective, "parecido al liquen"; never the lemma "lichen" for it, which is another word. The word inside it can be an item of its own, with its own kind and translations ("lichen", a noun, "liquen"). No leading "to" or article.
 - ${HOMOGRAPH_RULE}
-- form: the word or expression exactly as it appears in the text.
+- form: the word or expression exactly as it appears in the text. A phrasal verb its object splits is copied with that object between its words: "pull a menu up" for "pull up".
 - sentence: the sentence it appears in, copied exactly from the text.
 - ${PART_OF_SPEECH_RULE}
 - ${TRANSITIVE_RULE}
@@ -111,7 +111,7 @@ ${HOMOGRAPH_RULE}
 
 For each word:
 - id: its id, unchanged.
-- fits: true when the word, the kind it was taken for and its translations are the word its sentence uses, in the sense it has there. False when the sentence uses another word written the same way (a verb taken for a noun, a past taken for an adjective), or when none of its translations says what the word says there. Also false when a translation says more than the word itself: a negation, or a tense or a mood that a word beside it in its sentence gives it ("tendría una oportunidad" or "tener ninguna oportunidad" for "stand a chance" in "wouldn't stand a chance", whose "would" and "not" the word does not say). A translation that could be better is no reason: only a wrong word, a wrong sense or one of those is.
+- fits: true when the word, the kind it was taken for and its translations are the word its sentence uses, in the sense it has there. False when the sentence uses another word written the same way (a verb taken for a noun, a past taken for an adjective), or when none of its translations says what the word says there. Also false when a translation says more than the word itself: a negation, or a tense or a mood that a word beside it in its sentence gives it ("tendría una oportunidad" or "tener ninguna oportunidad" for "stand a chance" in "wouldn't stand a chance", whose "would" and "not" the word does not say). Also false when the word is only part of a longer word of its sentence, joined to it by a hyphen ("lichen" in "lichen-like growths"), and the kind it was taken for or its translations are those of that longer word ("parecido al liquen", an adjective, for "lichen"): partOfSpeech and translations are then those of the longer word. It fits when they are its own ("liquen", a noun). A translation that could be better is no reason: only a wrong word, a wrong sense or one of those is.
 - ${PART_OF_SPEECH_RULE}
 - ${TRANSITIVE_RULE}
 - ${VERB_FORM_RULE}

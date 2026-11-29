@@ -462,8 +462,9 @@ export function SittingItem<Result extends Checked>({
   // "I don't know" is no miss to mark: only a typed answer is right or wrong.
   const tone = result === null ? null : verdictTone(result, unknown);
   // A word that comes with its sentence is read in it: the sentence is the
-  // heading, and the word stands out inside it, never above it.
-  const led = !toEnglish && item.context !== null;
+  // heading, and the word stands out inside it; one that marks no word
+  // cannot say which is asked, and the word stays above it.
+  const led = !toEnglish && item.context?.some((p) => p.marked) === true;
 
   return (
     <section className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-6 px-6 pt-4 pb-16 text-center nav:px-10">

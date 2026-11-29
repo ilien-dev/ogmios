@@ -11,7 +11,7 @@ use super::{found, new_id, parse_ts, ts};
 use crate::agent::protocol::{CheckWord, LabelWord, RelatedWord, VocabItem, WordCheck};
 use crate::books::practice::{inflects, preferred};
 use crate::books::sentences::affirmed_base;
-use crate::books::vocab::{called_in_form, key, tokens, Word};
+use crate::books::vocab::{called_in_form, key, tokens, whole_word, Word};
 use crate::domain::{BookWord, Depth, Direction, KnownWord, PartOfSpeech, VerbForm};
 use crate::error::Result;
 
@@ -384,17 +384,33 @@ pub fn said_in_form(conn: &Connection, word_id: &str) -> Result<HashMap<String, 
 
 /// The `shown` translations of a word called by another form than its base
 /// form, each in that form: "jurado" for "jurar" when the word is "sworn".
-/// None for a word called by its base form, and until every one of them was
-/// said in its form: half of them in it would read as two words.
+/// One not said in its form yet (a synonym another chapter added to its
+/// sense since) is left out: beside the others it would read as another
+/// form of the word. It is right all the same ([`unsaid`]). None for a word
+/// called by its base form, and until one of them was said in its form.
 pub fn as_called(
     shown: &[String],
     said: &HashMap<String, String>,
     called_by_base: bool,
 ) -> Option<Vec<String>> {
-    if called_by_base || shown.is_empty() {
+    if called_by_base {
         return None;
     }
-    shown.iter().map(|text| said.get(text).cloned()).collect()
+    let in_form: Vec<String> = shown
+        .iter()
+        .filter_map(|text| said.get(text).cloned())
+        .collect();
+    (!in_form.is_empty()).then_some(in_form)
+}
+
+/// The `shown` translations nobody said in the form the word is called by
+/// yet: what [`as_called`] leaves out.
+pub fn unsaid(shown: &[String], said: &HashMap<String, String>) -> Vec<String> {
+    shown
+        .iter()
+        .filter(|text| !said.contains_key(*text))
+        .cloned()
+        .collect()
 }
 
 /// Every word the learner said they know, in the sense they said it of,
@@ -882,6 +898,12 @@ fn looked(conn: &Connection, id: &str, look: &WordCheck) -> Result<bool> {
         .map(str::trim)
         .filter(|said| verb && !said.is_empty() && key(said) != key(&lemma));
     let found = judge_look((&lemma, &sentence), (taken, base.as_deref()), &had, look);
+    // A look that does not fit a word its sentence only has inside a longer
+    // one speaks of that longer word: the word becomes it.
+    let whole = whole_word(&sentence, &lemma)
+        .filter(|_| !look.fits && look.translations.iter().any(|each| !key(each).is_empty()))
+        .filter(|whole| free(conn, id, whole).unwrap_or(false));
+    let found = if whole.is_some() { Look::Other } else { found };
     // What it says of how the word is asked holds for the word it is now.
     let kept: Vec<String> = if matches!(found, Look::Other | Look::Translations) {
         look.translations.clone()
@@ -924,15 +946,94 @@ fn looked(conn: &Connection, id: &str, look: &WordCheck) -> Result<bool> {
                     look.part_of_speech,
                     look.transitive && verb,
                     look.verb_form.filter(|_| verb),
-                    new_base
+                    new_base.filter(|_| whole.is_none())
                 ],
             )?;
             replace_translations(conn, id, &look.translations)?;
+            match whole {
+                // Its sentences go with it, under what it is called now.
+                Some(whole) => call(conn, id, &whole)?,
+                None => {
+                    conn.execute("DELETE FROM word_sentences WHERE key = ?1", [word_key])?;
+                }
+            }
             super::senses::assign(conn, id)?;
-            conn.execute("DELETE FROM word_sentences WHERE key = ?1", [word_key])?;
             Ok(true)
         }
     }
+}
+
+/// Whether a word's chapter has no other word called `whole`: the word can
+/// be called that.
+fn free(conn: &Connection, id: &str, whole: &str) -> Result<bool> {
+    let taken: bool = conn.query_row(
+        "SELECT EXISTS (
+           SELECT 1 FROM chapter_words w JOIN chapter_words o ON o.chapter_id = w.chapter_id
+           WHERE w.id = ?1 AND o.id != w.id AND o.key = ?2)",
+        params![id, key(whole)],
+        |row| row.get(0),
+    )?;
+    Ok(!taken)
+}
+
+/// Calls a word by the longer word it is (`books::vocab::whole_word`):
+/// "lichen-like" for a word kept as "lichen". Its key, what it is called
+/// and its forms are that word's from then on, and the sentences its
+/// chapter gave it go with it. Its answers and how far it is stay: they
+/// were given to what it means.
+fn call(conn: &Connection, id: &str, whole: &str) -> Result<()> {
+    let (old, chapter): (String, String) = conn.query_row(
+        "SELECT key, chapter_id FROM chapter_words WHERE id = ?1",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let new = key(whole);
+    conn.execute(
+        "UPDATE chapter_words SET key = ?2, lemma = ?3, forms = ?4 WHERE id = ?1",
+        params![id, new, whole, serde_json::to_string(&[whole])?],
+    )?;
+    // A sentence the longer word has already under its own key stays one.
+    conn.execute(
+        "UPDATE OR IGNORE word_sentences SET key = ?3 WHERE key = ?1 AND chapter_id = ?2",
+        params![old, chapter, new],
+    )?;
+    conn.execute(
+        "DELETE FROM word_sentences WHERE key = ?1 AND chapter_id = ?2",
+        params![old, chapter],
+    )?;
+    Ok(())
+}
+
+/// Calls every word kept by a word inside it by the longer word it is,
+/// with no request to the model: one whose forms have that longer word
+/// was taken with its kind and its translations ("lichen", an adjective,
+/// "parecido al liquen", from "lichen-like growths"), and a card that
+/// shows "lichen" asks for what "lichen-like" means. A word whose chapter
+/// has the longer word already is left as it is. Changes nothing the second
+/// time; how many words it renamed.
+pub fn rewhole(conn: &Connection) -> Result<usize> {
+    let mut stmt = conn.prepare(
+        "SELECT id, lemma, sentence, forms FROM chapter_words
+         WHERE instr(sentence, '-') > 0 OR instr(forms, '-') > 0",
+    )?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?
+        .collect::<rusqlite::Result<Vec<(String, String, String, String)>>>()?;
+    let mut renamed = 0;
+    for (id, lemma, sentence, forms) in rows {
+        let forms: Vec<String> = serde_json::from_str(&forms).unwrap_or_default();
+        let Some(whole) = whole_word(&sentence, &lemma) else {
+            continue;
+        };
+        if forms.iter().any(|form| key(form) == key(&whole)) && free(conn, &id, &whole)? {
+            call(conn, &id, &whole)?;
+            super::senses::assign(conn, &id)?;
+            renamed += 1;
+        }
+    }
+    Ok(renamed)
 }
 
 /// Keeps the other persons of a past said in its form: `persons`, one
@@ -1222,6 +1323,151 @@ pub mod tests {
 
     fn lemmas(words: &[BookWord]) -> Vec<(&str, u32)> {
         words.iter().map(|w| (w.lemma.as_str(), w.count)).collect()
+    }
+
+    /// A chapter with "lichen", a noun, taken from a sentence that only has
+    /// "lichen-like"; the chapter's id and the word's.
+    fn lichen(conn: &Connection, forms: &[&str], translations: &[&str]) -> (String, String) {
+        crate::db::profile::save_profile(conn, &crate::db::profile::tests::profile())
+            .expect("profile");
+        let chapter = book(conn, "b", &["text"]).remove(0);
+        let taken = Word {
+            part_of_speech: Some(PartOfSpeech::Noun),
+            sentence: "Green, lichen-like growths glowed on the walls.".into(),
+            forms: forms.iter().map(|form| (*form).to_owned()).collect(),
+            ..word("lichen", translations, 1)
+        };
+        finish(conn, &chapter, Depth::Most, &[taken], Utc::now()).expect("finish");
+        let id = id_by_key(conn, &chapter, "lichen")
+            .expect("id")
+            .expect("word");
+        conn.execute(
+            "INSERT INTO word_sentences (id, key, source, sentence, form, hint, translation,
+                                         created_at, chapter_id)
+             VALUES ('s', 'lichen', 'book', 'Green, lichen-like growths glowed on the walls.',
+                     'lichen', 'liquen', 'Brotes.', '2026-01-01', ?1)",
+            [&chapter],
+        )
+        .expect("sentence");
+        (chapter, id)
+    }
+
+    /// What a word is called, its key, its forms, its kind and what it means.
+    fn called(conn: &Connection, id: &str) -> (String, String, String, Option<PartOfSpeech>) {
+        conn.query_row(
+            "SELECT lemma, key, forms, part_of_speech FROM chapter_words WHERE id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .expect("word")
+    }
+
+    fn like(fits: bool) -> WordCheck {
+        WordCheck {
+            id: String::new(),
+            fits,
+            part_of_speech: PartOfSpeech::Adjective,
+            transitive: false,
+            verb_form: None,
+            base: None,
+            translations: vec!["parecido al liquen".into()],
+            context_there: false,
+            context_back: false,
+            related: Vec::new(),
+            same_as: None,
+        }
+    }
+
+    #[test]
+    fn a_look_at_a_word_only_inside_a_longer_one_calls_it_by_the_longer_word() {
+        let conn = open_in_memory().expect("db");
+        let (chapter, id) = lichen(&conn, &["lichen"], &["liquen"]);
+        conn.execute(
+            "INSERT INTO practice_sittings (id, chapter_id, started_at) VALUES ('p', ?1, 'now')",
+            [&chapter],
+        )
+        .expect("sitting");
+        let there = (id.as_str(), Direction::Recognition);
+        crate::db::practice::record(&conn, "p", there, ("liquen", true), Utc::now())
+            .expect("answer");
+
+        // The look speaks of "lichen-like": the card would show "lichen" and
+        // ask for "parecido al liquen".
+        assert!(check(&conn, &id, &like(false)).expect("check"));
+        let adjective = Some(PartOfSpeech::Adjective);
+        assert_eq!(
+            called(&conn, &id),
+            (
+                "lichen-like".into(),
+                "lichen like".into(),
+                r#"["lichen-like"]"#.into(),
+                adjective
+            )
+        );
+        assert_eq!(
+            extracted(&conn, &id).expect("means"),
+            ["parecido al liquen"]
+        );
+        // Its sentence goes with it, and its answers stay.
+        let count =
+            |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).expect("count") };
+        assert_eq!(
+            count("SELECT COUNT(*) FROM word_sentences WHERE key = 'lichen like'"),
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM word_sentences WHERE key = 'lichen'"),
+            0
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM word_answers"), 1);
+    }
+
+    #[test]
+    fn a_look_leaves_a_word_inside_a_longer_one_when_it_fits_or_the_longer_one_is_there() {
+        let conn = open_in_memory().expect("db");
+        let (chapter, id) = lichen(&conn, &["lichen"], &["liquen"]);
+        // It fits: "lichen" is "liquen", whatever word it was read in.
+        assert!(!check(&conn, &id, &like(true)).expect("check"));
+        assert_eq!(called(&conn, &id).0, "lichen");
+        assert_eq!(extracted(&conn, &id).expect("means"), ["liquen"]);
+
+        // The chapter has "lichen-like" already: there is one of it.
+        let whole = Word {
+            part_of_speech: Some(PartOfSpeech::Adjective),
+            ..word("lichen-like", &["parecido al liquen"], 1)
+        };
+        add(&conn, &chapter, &whole, Utc::now()).expect("add");
+        conn.execute("UPDATE chapter_words SET checked = 0 WHERE id = ?1", [&id])
+            .expect("again");
+        check(&conn, &id, &like(false)).expect("check");
+        assert_eq!(called(&conn, &id).0, "lichen");
+    }
+
+    #[test]
+    fn a_word_kept_by_a_word_inside_it_is_called_by_the_word_it_is_once() {
+        let conn = open_in_memory().expect("db");
+        // As a database kept before this has it: named "lichen", with the
+        // form, the kind and the meaning of "lichen-like".
+        let (_, id) = lichen(&conn, &["lichen", "lichen-like"], &["parecido al liquen"]);
+        conn.execute(
+            "UPDATE chapter_words SET part_of_speech = 'adjective' WHERE id = ?1",
+            [&id],
+        )
+        .expect("old row");
+
+        assert_eq!(rewhole(&conn).expect("rewhole"), 1);
+        assert_eq!(rewhole(&conn).expect("again"), 0);
+        let (lemma, key, forms, _) = called(&conn, &id);
+        assert_eq!(
+            (lemma.as_str(), key.as_str()),
+            ("lichen-like", "lichen like")
+        );
+        assert_eq!(forms, r#"["lichen-like"]"#);
+        assert_eq!(
+            extracted(&conn, &id).expect("means"),
+            ["parecido al liquen"]
+        );
+        assert!(crate::db::senses::of(&conn, &id).expect("sense").is_some());
     }
 
     #[test]

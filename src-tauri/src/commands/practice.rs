@@ -24,7 +24,7 @@ use crate::books::irregular::regularity;
 use crate::books::practice::pick;
 use crate::books::practice::{
     accepts, accepts_english, accepts_native, articles, asked_in, blank, fills, in_forms, inflects,
-    is_base, is_extra, mark, next, off_base, pace, progress, progress_over, seed,
+    is_base, is_extra, mark, mark_apart, next, off_base, pace, progress, progress_over, seed,
     session_questions, sizes, SIZES,
 };
 use crate::books::sentences::{bare, choose, fixes, inflected, or_other, Banked, Verdict};
@@ -131,7 +131,7 @@ pub(super) fn fixed(sentence: &Sentence) -> bool {
 pub(super) fn in_place(sentence: &Sentence, direction: Direction) -> Option<Vec<SentencePart>> {
     let form = std::slice::from_ref(&sentence.form);
     match direction {
-        Direction::Recognition => Some(mark(&sentence.text, form)),
+        Direction::Recognition => Some(mark_apart(&sentence.text, form)),
         Direction::Production => blank(&sentence.text, form),
     }
 }
@@ -217,7 +217,7 @@ pub(super) fn item_tied(
     direction: Direction,
 ) -> Result<PracticeItem> {
     let tied = ladder::tied(conn, &word, None)?;
-    let whole = mark(&word.sentence, &word.forms);
+    let whole = mark_apart(&word.sentence, &word.forms);
     let few = ladder::short_of(&word, None);
     Ok(tie(item(word, direction), few, whole, tied))
 }
@@ -255,7 +255,7 @@ fn in_sentence(
             (drawn_for, tied),
         )? {
             Some(sentence) => {
-                let whole = mark(&word.sentence, &word.forms);
+                let whole = mark_apart(&word.sentence, &word.forms);
                 let few = ladder::short_of(&word, Some(&sentence));
                 let asked = asked_with((word.id.clone(), &word), &sentence, direction);
                 tie(asked, few, whole, tied)
@@ -415,7 +415,7 @@ pub(super) fn item(word: WordRow, direction: Direction) -> PracticeItem {
         Direction::Recognition => (
             word.lemma.clone(),
             word.shows_context(direction)
-                .then(|| mark(&word.sentence, &word.forms)),
+                .then(|| mark_apart(&word.sentence, &word.forms)),
         ),
         Direction::Production => (
             word.listed().join(", "),
@@ -654,7 +654,14 @@ pub(super) fn asked_off(word: &WordRow, answer: &str, (lang, spelling): (&str, S
     let forms = [said, also, word.unseen_persons()].concat();
     let participle = word.verb_form == Some(VerbForm::PastParticiple);
     let upheld = (word.translations.as_slice(), word.shown.as_slice());
-    off_form(answer, &forms, upheld, (lang, spelling, participle))
+    if !off_form(answer, &forms, upheld, (lang, spelling, participle)) {
+        return false;
+    }
+    // A translation nobody said in that form yet has no form to be held
+    // to: only its base form is another form for sure.
+    let native = (lang, true);
+    !accepts_native(answer, &word.unsaid, native, spelling)
+        || is_base(answer, &word.unsaid, native, spelling)
 }
 
 /// What a hint to a word asked in a direction is made of, with the sentence
@@ -673,7 +680,7 @@ pub(super) fn clue(
             word.shown_as().first().cloned().unwrap_or_default(),
             sentence
                 .and_then(|each| in_place(each, direction))
-                .or_else(|| Some(mark(&word.sentence, &word.forms))),
+                .or_else(|| Some(mark_apart(&word.sentence, &word.forms))),
         ),
         Direction::Production => {
             let forms = english(word);
@@ -1616,6 +1623,63 @@ pub mod tests {
     }
 
     #[test]
+    fn a_past_keeps_its_form_when_another_chapter_adds_a_synonym_to_its_sense() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let desk = Desk::new(&dir);
+        let verb = |lemma: &str, base: Option<&str>, form: VerbForm, translations: &[&str]| Word {
+            part_of_speech: Some(PartOfSpeech::Verb),
+            base: base.map(str::to_owned),
+            verb_form: Some(form),
+            ..word(lemma, translations, 1)
+        };
+        let responded = verb("responded", Some("respond"), VerbForm::Past, &["responder"]);
+        let first = desk.chapter("b", &[responded]);
+        let id = {
+            let conn = desk.db.lock().expect("db");
+            words::id_by_key(&conn, &first, "responded")
+                .expect("id")
+                .expect("word")
+        };
+        let say = |text: &str| {
+            let conn = desk.db.lock().expect("db");
+            let row = practice::word(&conn, &id).expect("word");
+            let there = (Direction::Recognition, text);
+            let judged = plain(&conn, &row, there, ("es", Spelling::Lenient)).expect("judged");
+            (judged.verdict, judged.accepted)
+        };
+        let only = |text: &str| vec![text.to_owned()];
+        // Nobody said it in its form yet: it is shown by its base form, and
+        // a past of it is right, typed with its accent or without.
+        assert_eq!(say("respondi"), (Verdict::Right, only("responder")));
+        assert_eq!(say("respondió").0, Verdict::Right);
+        {
+            let conn = desk.db.lock().expect("db");
+            let asked = only("responder");
+            assert!(words::put_in_form(&conn, &id, &asked, &only("respondió")).expect("put"));
+            assert!(words::put_also(&conn, &id, &asked, &[only("respondía")]).expect("also"));
+            let persons = [vec!["respondí".to_owned(), "respondieron".to_owned()]];
+            assert!(words::put_persons(&conn, &id, &asked, &persons).expect("persons"));
+        }
+        assert_eq!(say("respondi"), (Verdict::Right, only("respondió")));
+        assert_eq!(say("responder").0, Verdict::WrongForm);
+
+        // A later chapter has it too, with a synonym: one sense, and
+        // nobody said the synonym in the past yet.
+        let again = ["responder", "contestar"];
+        let later = verb("responded", Some("respond"), VerbForm::Past, &again);
+        desk.chapter("c", &[later]);
+        // The card still says a past, and still asks for one.
+        assert_eq!(say("respondi"), (Verdict::Right, only("respondió")));
+        assert_eq!(say("respondieron").0, Verdict::Right);
+        assert_eq!(say("responder").0, Verdict::WrongForm);
+        // The synonym is right in any form but its base form.
+        assert_eq!(say("contestó").0, Verdict::Right);
+        assert_eq!(say("conteste").0, Verdict::Right);
+        assert_eq!(say("contestar").0, Verdict::WrongForm);
+        assert_eq!(say("respirar").0, Verdict::Miss);
+    }
+
+    #[test]
     fn a_past_written_as_it_is_called_is_asked_for_in_its_form() {
         let dir = tempfile::tempdir().expect("tempdir");
         let desk = Desk::new(&dir);
@@ -1760,6 +1824,35 @@ pub mod tests {
             t0(),
         );
         assert!(matches!(refused, Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn a_phrasal_verb_its_object_splits_is_shown_in_its_sentence_in_two_pieces() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let desk = Desk::new(&dir);
+        let pull = Word {
+            part_of_speech: Some(PartOfSpeech::PhrasalVerb),
+            verb_form: Some(VerbForm::Base),
+            needs_context: true,
+            sentence: "Menu? I wondered how to pull a menu up.".into(),
+            ..word("pull up", &["abrir", "desplegar"], 1)
+        };
+        let chapter = desk.chapter("b", &[pull]);
+        // The card is read in its sentence: the sentence has to say which
+        // of its words is asked.
+        let step = desk.start(&chapter, t0()).step;
+        let asked = item(&step);
+        assert_eq!(asked.prompt, "pull up");
+        assert_eq!(
+            shown(asked),
+            [
+                ("Menu? I wondered how to ", false),
+                ("pull", true),
+                (" a menu ", false),
+                ("up", true),
+                (".", false)
+            ]
+        );
     }
 
     #[test]
