@@ -445,6 +445,16 @@ repaso rápido antes de leer no cambia.
   tarjeta acepta siempre lo mismo, salga la frase que salga. La frase es la primera pista (ver
   «Pista a petición») y sale completa tras responder. Solo la muestran desde el principio las
   palabras marcadas como ambiguas y las que tienen otro sentido del mismo tipo.
+- **La palabra de la tarjeta es una palabra de su frase:** una palabra unida a otras con guion es
+  una sola palabra, con su tipo y su significado («lichen-like», adjetivo, «parecido al liquen»),
+  y no es la palabra que lleva dentro («lichen», sustantivo, «liquen»); las dos pueden
+  aprenderse, cada una con lo suyo. Lo decide el código: lo que el modelo nombra por la palabra
+  de dentro con la forma y el significado de la larga se guarda con el nombre de la larga; si la
+  mirada a una palabra que su frase solo tiene dentro de otra dice que no encaja, la palabra pasa
+  a llamarse como la larga, con su tipo y sus traducciones, y conserva respuestas y avance (si
+  el capítulo ya tiene la larga, se queda como estaba). Las guardadas antes con el nombre de
+  dentro se renombran al abrir, o pasan otra vez por la mirada. Una palabra tampoco se resalta
+  ni se quita de una frase que solo la tiene dentro de otra.
 - **Un sentido, no una frase:** cada palabra tiene un _sentido_, compartido por todos los
   capítulos de todos los libros: su significado general, con sus sinónimos. Lo decide el código
   al guardar la palabra: las que se llaman igual, son del mismo tipo y comparten una traducción
@@ -489,7 +499,9 @@ repaso rápido antes de leer no cambia.
     sentido: el usuario lo deduce leyendo. Por eso se pregunta siempre con una **frase corta**,
     las palabras de su frase que fijan el significado, y nunca sola, tampoco cuando vuelve. **La
     frase manda:** no hay palabra suelta arriba; la frase se lee en grande donde iría la palabra,
-    y la palabra pedida va dentro, más grande y en una pastilla rellena del color de su tipo. Lo
+    y la palabra pedida va dentro, más grande y en una pastilla rellena del color de su tipo. Un
+    verbo frasal que su objeto parte va en sus dos piezas («**pull** a menu **up**»). Una frase
+    que no puede resaltar la palabra nunca manda: la palabra va arriba y la frase debajo. Lo
     que se acepta son los significados del sentido de esa frase, nunca cómo quedó traducida en
     ella. Las palabras que fijan el significado las marca el modelo en la segunda mirada a cada
     frase (de una a tres, y el código guarda solo las que la frase tiene fuera de la palabra); de
@@ -562,7 +574,11 @@ repaso rápido antes de leer no cambia.
 - **Inglés → nativo:** la palabra como se llama. Vale cualquiera de los significados de su
   sentido, en la forma que dice la palabra. «Se acepta» los lista todos, siempre los mismos para esa tarjeta, también los sinónimos que las frases sumaron al sentido: lo que se acepta se muestra. Al mostrarse la frase, la palabra va resaltada y, si lo que la frase dice por ella
   no es ninguno de los listados, se señala como nota («En esta frase: similares al liquen»):
-  cómo quedó ahí, nunca lo que se pedía.
+  cómo quedó ahí, nunca lo que se pedía. Un verbo que es palabra propia en una forma se lista en
+  esa forma con las traducciones que ya se dijeron en ella; un sinónimo que otro capítulo sumó
+  al sentido y nadie dijo aún en esa forma no se lista, y vale en cualquier forma menos la base.
+  Una forma escrita sin su acento sigue siendo esa forma («respondi», «respondio»), salvo que
+  el usuario haya pedido que la ortografía cuente.
 - **Nativo → inglés:** se muestran hasta 4 significados del sentido, en la forma de la palabra
   («juró»), y se pide esa palabra. Vale en cualquier forma que el libro la escriba; de un verbo
   que es palabra propia en una forma, solo esa: su forma base no se guarda, con aviso ámbar y un

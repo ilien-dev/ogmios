@@ -159,6 +159,78 @@ fn own_form(item: &VocabItem) -> Option<String> {
     .then_some(form)
 }
 
+/// The signs that join the words of one written word: "lichen-like".
+const HYPHENS: [char; 2] = ['-', '\u{2011}'];
+
+/// The written words of a sentence, each as its words for comparing
+/// ([`tokens`]) and as it is written, in small letters, without the
+/// punctuation around it: "lichen-like" is one, of two words.
+fn written_words(sentence: &str) -> Vec<(Vec<String>, String)> {
+    sentence
+        .split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}'))
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(|word| (tokens(word), word.to_lowercase()))
+        .collect()
+}
+
+/// The longer word a sentence writes `lemma` inside of, joined to others by
+/// a hyphen, when it never has it as a word of its own: "lichen-like" for
+/// "lichen" in "Green, lichen-like growths glowed". That longer word is the
+/// word of the sentence, with a kind and a meaning of its own; what is said
+/// of the word in that sentence is said of it. None for a word the sentence
+/// has on its own ("the lichen on the walls"), as a whole written word
+/// ("rabbit hole" in "the Rabbit-Hole"), or not at all.
+pub fn whole_word(sentence: &str, lemma: &str) -> Option<String> {
+    let wanted = tokens(lemma);
+    if wanted.is_empty() {
+        return None;
+    }
+    let written = written_words(sentence);
+    let all: Vec<&String> = written.iter().flat_map(|(words, _)| words).collect();
+    // Where each written word starts among all the words, and where it ends.
+    let mut edges = Vec::new();
+    let mut at = 0;
+    for (words, _) in &written {
+        edges.push((at, at + words.len()));
+        at += words.len();
+    }
+    let mut inside = None;
+    for start in 0..(all.len() + 1).saturating_sub(wanted.len()) {
+        let end = start + wanted.len();
+        if !all[start..end].iter().copied().eq(wanted.iter()) {
+            continue;
+        }
+        let starts = edges.iter().any(|(from, _)| *from == start);
+        let ends = edges.iter().any(|(_, to)| *to == end);
+        if starts && ends {
+            return None;
+        }
+        let holder = edges
+            .iter()
+            .position(|(from, to)| *from <= start && end <= *to)
+            .map(|index| &written[index].1)
+            .filter(|word| word.contains(HYPHENS));
+        inside = inside.or(holder.cloned());
+    }
+    inside
+}
+
+/// The longer word an item is, when the model named it by a word inside it:
+/// "lichen-like", taken as the lemma "lichen" with the form "lichen-like".
+/// Its kind and its translations are of the word its form is, and so is
+/// what it is called: a card that showed "lichen" would ask for "parecido
+/// al liquen". None for a verb, whose form is another matter
+/// ([`own_form`]), and for an item whose form is its lemma.
+fn whole_form(item: &VocabItem) -> Option<String> {
+    if is_verb(item.part_of_speech) {
+        return None;
+    }
+    whole_word(&item.sentence, &item.lemma)
+        .or_else(|| whole_word(&item.form, &item.lemma))
+        .filter(|whole| key(whole) == key(&item.form))
+}
+
 /// Whether a word is called by another form than its base form, and its
 /// translations are said in that form: "sworn" is "jurado". A verb whose
 /// form was kept apart from its base form ([`own_form`]) is. So is a past
@@ -306,11 +378,14 @@ struct Draft {
 
 impl Draft {
     /// The word an item starts: called by `named`, the form of a verb that
-    /// is a word of its own ([`own_form`]), or else by its base form.
+    /// is a word of its own ([`own_form`]) or the longer word it is
+    /// ([`whole_form`]), or else by its base form. Only a verb keeps the
+    /// base form it is another form of.
     fn new(key: String, item: &VocabItem, named: Option<String>) -> Self {
         let base = item.lemma.split_whitespace().collect::<Vec<_>>().join(" ");
         let (lemma, base) = match named {
-            Some(form) => (form, Some(base)),
+            Some(form) if is_verb(item.part_of_speech) => (form, Some(base)),
+            Some(form) => (form, None),
             None => (base, None),
         };
         let mut draft = Self {
@@ -371,7 +446,7 @@ pub fn merge(pieces: &[Vec<VocabItem>], text: &str) -> Vec<Word> {
     let mut order: Vec<String> = Vec::new();
     let mut drafts: HashMap<String, Draft> = HashMap::new();
     for item in pieces.iter().flatten() {
-        let named = own_form(item);
+        let named = own_form(item).or_else(|| whole_form(item));
         let key = key(named.as_deref().unwrap_or(&item.lemma));
         if item.proper_noun || key.is_empty() || is_number(&key) {
             continue;
@@ -428,6 +503,72 @@ mod tests {
 
     fn keys(words: &[Word]) -> Vec<(&str, u32)> {
         words.iter().map(|w| (w.key.as_str(), w.count)).collect()
+    }
+
+    #[test]
+    fn a_word_only_inside_a_longer_hyphenated_word_is_that_longer_word() {
+        let growths = "Green, lichen-like growths glowed on the brick walls.";
+        assert_eq!(
+            whole_word(growths, "lichen").as_deref(),
+            Some("lichen-like")
+        );
+        assert_eq!(whole_word(growths, "like").as_deref(), Some("lichen-like"));
+        assert_eq!(
+            whole_word("A fifteen-foot ceiling.", "Foot").as_deref(),
+            Some("fifteen-foot")
+        );
+        // On its own somewhere, the whole written word, or not there at all.
+        assert_eq!(
+            whole_word("Lichen and lichen-like growths.", "lichen"),
+            None
+        );
+        assert_eq!(whole_word(growths, "lichen-like"), None);
+        assert_eq!(whole_word("Down the Rabbit-Hole.", "rabbit hole"), None);
+        assert_eq!(whole_word(growths, "moss"), None);
+        assert_eq!(whole_word(growths, ""), None);
+        // A dash between two clauses joins no words.
+        assert_eq!(
+            whole_word("It was lichen\u{2014}like the rest.", "lichen"),
+            None
+        );
+    }
+
+    #[test]
+    fn an_item_named_by_a_word_inside_it_is_called_by_the_word_it_is() {
+        let growths = "Green, lichen-like growths glowed on the walls.";
+        let like = VocabItem {
+            sentence: growths.into(),
+            part_of_speech: PartOfSpeech::Adjective,
+            ..item("lichen", "lichen-like", &["parecido al liquen"])
+        };
+        let alone = VocabItem {
+            sentence: "The lichen on the walls glowed.".into(),
+            ..item("lichen", "lichen", &["liquen"])
+        };
+        let text = "Green, lichen-like growths glowed. The lichen on the walls glowed.";
+        let words = merge(&[vec![like, alone]], text);
+        let mut called: Vec<(&str, &str, Option<&str>)> = words
+            .iter()
+            .map(|w| (w.key.as_str(), w.lemma.as_str(), w.base.as_deref()))
+            .collect();
+        called.sort_unstable();
+        // Two words, each asked by what it is called.
+        assert_eq!(
+            called,
+            [
+                ("lichen", "lichen", None),
+                ("lichen like", "lichen-like", None)
+            ]
+        );
+        let whole = words.iter().find(|w| w.key == "lichen like").expect("word");
+        assert_eq!(whole.translations, ["parecido al liquen"]);
+        assert_eq!(whole.forms, ["lichen-like"]);
+        // The word inside, taken by itself from that sentence, stays itself.
+        let inside = VocabItem {
+            sentence: growths.into(),
+            ..item("lichen", "lichen", &["liquen"])
+        };
+        assert_eq!(keys(&merge(&[vec![inside]], growths)), [("lichen", 1)]);
     }
 
     #[test]

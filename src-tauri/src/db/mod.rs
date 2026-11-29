@@ -72,6 +72,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("efforts.sql"),
     include_str!("meanings.sql"),
     include_str!("known.sql"),
+    include_str!("whole.sql"),
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -91,6 +92,8 @@ fn prepare(conn: &Connection) -> Result<()> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(conn)?;
+    // A word kept by a word inside it is called by the word it is.
+    words::rewhole(conn)?;
     // The words kept before a word had a sense are given theirs.
     senses::fill(conn)?;
     // What was known by its key is known by the senses that key has.
@@ -154,6 +157,53 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("version");
         assert_eq!(version, i64::try_from(MIGRATIONS.len()).expect("small"));
+    }
+
+    #[test]
+    fn migration_forty_six_has_a_word_inside_a_longer_one_looked_at_again() {
+        let conn = Connection::open_in_memory().expect("open");
+        for sql in &MIGRATIONS[..45] {
+            conn.execute_batch(sql).expect("migration");
+        }
+        conn.pragma_update(None, "user_version", 45)
+            .expect("version");
+        conn.execute_batch(
+            "INSERT INTO books VALUES ('b', 'B', NULL, 'epub', 'h', 'b.epub', '2026-01-01');
+             INSERT INTO book_chapters (id, book_id, idx, title, words, text)
+             VALUES ('c', 'b', 0, '', 1, 'text');
+             INSERT INTO chapter_words (id, chapter_id, key, lemma, forms, sentence, occurrences,
+                                        depth, created_at, part_of_speech, checked)
+             VALUES ('inside', 'c', 'lichen', 'lichen', '[\"lichen\"]',
+                     'Green, Lichen-like growths glowed.', 1, 'most', '2026-01-01',
+                     'adjective', 1),
+                    ('alone', 'c', 'growth', 'growth', '[\"growths\"]',
+                     'Green, lichen-like growths glowed.', 1, 'most', '2026-01-01', 'noun', 1);
+             INSERT INTO word_translations (word_id, text) VALUES
+               ('inside', 'parecido al liquen'), ('alone', 'brote');",
+        )
+        .expect("rows");
+
+        prepare(&conn).expect("prepare");
+        let checked = |id: &str| -> bool {
+            conn.query_row(
+                "SELECT checked FROM chapter_words WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .expect("checked")
+        };
+        // It may have the kind and the meaning of "lichen-like": a look says.
+        assert!(!checked("inside"));
+        assert!(checked("alone"));
+        // Its translations are still there for that look.
+        let kept: String = conn
+            .query_row(
+                "SELECT text FROM word_translations WHERE word_id = 'inside'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("translation");
+        assert_eq!(kept, "parecido al liquen");
     }
 
     #[test]

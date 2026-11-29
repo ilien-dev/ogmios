@@ -656,6 +656,25 @@ describe("a word asked with a sentence of its bank", () => {
     );
   });
 
+  test("a sentence that does not show its word never stands in for it", () => {
+    // The word is nowhere marked: the sentence alone would not say what is asked.
+    const unmarked = (SHOWN.context ?? []).map((part) => ({
+      ...part,
+      marked: false,
+    }));
+    stage({ ...SHOWN, context: unmarked }, () => ({
+      correct: false,
+      accepted: [],
+      step: null,
+    }));
+    const word = screen.getByRole("heading", { level: 1 });
+    expect(word.className).toContain("text-6xl");
+    expect(word.textContent).toContain(SHOWN.prompt);
+    // The sentence is still there to read, beneath the word.
+    expect(document.querySelector("[data-lead]")).toBeNull();
+    expect(document.body.textContent).toContain("She stirred the soup.");
+  });
+
   test("the way and the kind of word share the band across the top of the card", () => {
     stage(SHOWN, () => ({ correct: false, accepted: [], step: null }));
     const band = document.querySelector("[data-band]");
