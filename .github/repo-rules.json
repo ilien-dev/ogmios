@@ -1,6 +1,6 @@
 {
   "name": "Ogmios",
-  "repo": "ilien-dev/ogmios",
+  "repo": "illien-dev/ogmios",
   "defaultBranch": "main",
   "purpose": "is a desktop app for macOS and Windows to practice spoken English with Claude: you talk, nobody corrects you mid-sentence, and at the end you get one thing to focus on.",
   "shipped": [

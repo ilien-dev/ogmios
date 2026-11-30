@@ -9,7 +9,7 @@ describe("updater manifest", () => {
   test("points every platform at its asset in the tagged release", () => {
     const json = manifest({
       version: "0.2.0",
-      repo: "ilien-dev/ogmios",
+      repo: "illien-dev/ogmios",
       notes: "Fixes",
       date: "2026-10-02T00:00:00.000Z",
       signatures,
@@ -22,7 +22,7 @@ describe("updater manifest", () => {
       "windows-x86_64",
     ]);
     expect(json.platforms["windows-x86_64"]).toEqual({
-      url: "https://github.com/ilien-dev/ogmios/releases/download/v0.2.0/Ogmios_x64-setup.exe",
+      url: "https://github.com/illien-dev/ogmios/releases/download/v0.2.0/Ogmios_x64-setup.exe",
       signature: "sig of Ogmios_x64-setup.exe",
     });
   });
@@ -32,7 +32,7 @@ describe("updater manifest", () => {
     expect(() =>
       manifest({
         version: "0.2.0",
-        repo: "ilien-dev/ogmios",
+        repo: "illien-dev/ogmios",
         notes: "",
         date: "2026-10-02T00:00:00.000Z",
         signatures: partial,

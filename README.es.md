@@ -12,10 +12,10 @@
 <p align="center"><b>Habla sin que nadie te interrumpa. Aprende de ello al terminar.</b></p>
 
 <p align="center">
-  <a href="https://github.com/ilien-dev/ogmios/releases/latest"><img src="https://img.shields.io/github/v/release/ilien-dev/ogmios?label=versi%C3%B3n&color=5b4bc4" alt="Última versión"></a>
-  <a href="https://github.com/ilien-dev/ogmios/releases/latest"><img src="https://img.shields.io/badge/plataforma-macOS%20%7C%20Windows-2d55c4" alt="macOS y Windows"></a>
+  <a href="https://github.com/illien-dev/ogmios/releases/latest"><img src="https://img.shields.io/github/v/release/illien-dev/ogmios?label=versi%C3%B3n&color=5b4bc4" alt="Última versión"></a>
+  <a href="https://github.com/illien-dev/ogmios/releases/latest"><img src="https://img.shields.io/badge/plataforma-macOS%20%7C%20Windows-2d55c4" alt="macOS y Windows"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-AGPL--3.0-0f766e" alt="Licencia: AGPL-3.0"></a>
-  <a href="https://ogmios.ilien.dev"><img src="https://img.shields.io/badge/web-ogmios.ilien.dev-a3245f" alt="Web"></a>
+  <a href="https://ogmios.illien.dev"><img src="https://img.shields.io/badge/web-ogmios.illien.dev-a3245f" alt="Web"></a>
 </p>
 
 <p align="center"><a href="#habla-sin-que-nadie-te-detenga">Hablar</a> · <a href="#cómo-te-ayuda-a-mejorar">Mejorar</a> · <a href="#aprende-las-palabras-de-tus-propios-libros">Libros</a> · <a href="#tus-datos-se-quedan-en-tu-ordenador">Tus datos</a> · <a href="#instalar">Instalar</a> · <a href="#preguntas">Preguntas</a></p>
@@ -99,7 +99,7 @@ cuando preparas un capítulo, el texto de ese capítulo.
 ## Instalar
 
 **Windows:** descarga `Ogmios_x64-setup.exe` de la
-[última versión](https://github.com/ilien-dev/ogmios/releases/latest) y ábrelo.
+[última versión](https://github.com/illien-dev/ogmios/releases/latest) y ábrelo.
 El instalador todavía no está firmado, así que Windows avisa: elige
 "Más información" y después "Ejecutar de todas formas".
 
@@ -108,7 +108,7 @@ estas dos líneas. Usan [Homebrew](https://brew.sh), una herramienta gratuita
 que instala apps en el Mac.
 
 ```sh
-brew tap ilien-dev/ogmios https://github.com/ilien-dev/ogmios
+brew tap illien-dev/ogmios https://github.com/illien-dev/ogmios
 brew install --cask ogmios
 ```
 

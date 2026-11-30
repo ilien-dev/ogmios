@@ -12,10 +12,10 @@
 <p align="center"><b>Talk freely, with nobody stopping you. Learn from it after.</b></p>
 
 <p align="center">
-  <a href="https://github.com/ilien-dev/ogmios/releases/latest"><img src="https://img.shields.io/github/v/release/ilien-dev/ogmios?label=release&color=5b4bc4" alt="Latest release"></a>
-  <a href="https://github.com/ilien-dev/ogmios/releases/latest"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-2d55c4" alt="macOS and Windows"></a>
+  <a href="https://github.com/illien-dev/ogmios/releases/latest"><img src="https://img.shields.io/github/v/release/illien-dev/ogmios?label=release&color=5b4bc4" alt="Latest release"></a>
+  <a href="https://github.com/illien-dev/ogmios/releases/latest"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-2d55c4" alt="macOS and Windows"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0f766e" alt="License: AGPL-3.0"></a>
-  <a href="https://ogmios.ilien.dev"><img src="https://img.shields.io/badge/website-ogmios.ilien.dev-a3245f" alt="Website"></a>
+  <a href="https://ogmios.illien.dev"><img src="https://img.shields.io/badge/website-ogmios.illien.dev-a3245f" alt="Website"></a>
 </p>
 
 <p align="center"><a href="#talk-and-nobody-stops-you">Talk</a> · <a href="#how-it-helps-you-improve">Improve</a> · <a href="#learn-the-words-of-your-own-books">Books</a> · <a href="#your-data-stays-on-your-computer">Your data</a> · <a href="#install">Install</a> · <a href="#questions">Questions</a></p>
@@ -96,7 +96,7 @@ and, when you prepare a chapter, the text of that chapter.
 ## Install
 
 **Windows:** download `Ogmios_x64-setup.exe` from the
-[latest release](https://github.com/ilien-dev/ogmios/releases/latest) and open
+[latest release](https://github.com/illien-dev/ogmios/releases/latest) and open
 it. The installer is not signed yet, so Windows warns about it: choose
 "More info", then "Run anyway".
 
@@ -105,7 +105,7 @@ these two lines. They use [Homebrew](https://brew.sh), a free tool that
 installs Mac apps.
 
 ```sh
-brew tap ilien-dev/ogmios https://github.com/ilien-dev/ogmios
+brew tap illien-dev/ogmios https://github.com/illien-dev/ogmios
 brew install --cask ogmios
 ```
 
