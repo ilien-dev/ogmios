@@ -17,7 +17,7 @@
 - Installer text in English and Spanish, one file per language, same keys in both.
 - `ui.nsh` is ASCII; the language files are UTF-8 without a byte order mark (Tauri adds its own).
 - Version 0.7.0 → 0.8.0 in `package.json` and `src-tauri/Cargo.toml`.
-- Nothing is installed over the user's own Ogmios: real-installer runs use `productName` "Ogmios Test" and identifier `dev.ilien.ogmios.test`.
+- Nothing is installed over the user's own Ogmios: real-installer runs use `productName` "Ogmios Test" and identifier `dev.illien.ogmios.test`.
 
 ## Review Focus
 

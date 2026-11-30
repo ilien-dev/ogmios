@@ -3,7 +3,7 @@
 **macOS** (Apple Silicon), with Homebrew:
 
 ```sh
-brew tap ilien-dev/ogmios https://github.com/ilien-dev/ogmios
+brew tap illien-dev/ogmios https://github.com/illien-dev/ogmios
 brew install --cask ogmios
 ```
 

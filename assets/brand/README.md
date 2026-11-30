@@ -56,4 +56,4 @@ All three are free under the SIL Open Font License.
 
 Run a trademark search. Square spirals are an old ornament and appear in other marks.
 
-Identity made with [kothar](https://github.com/ilien-dev/kothar).
+Identity made with [kothar](https://github.com/illien-dev/kothar).

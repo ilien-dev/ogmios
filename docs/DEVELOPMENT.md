@@ -43,8 +43,8 @@ a prompt.
 
 ## The website
 
-The website ([ogmios.ilien.dev](https://ogmios.ilien.dev)) is its own
-repository, [ogmios-site](https://github.com/ilien-dev/ogmios-site), included
+The website ([ogmios.illien.dev](https://ogmios.illien.dev)) is its own
+repository, [ogmios-site](https://github.com/illien-dev/ogmios-site), included
 here as the `site/` submodule. Its windows play the real interface, so after a
 change to the interface the demo is built again:
 

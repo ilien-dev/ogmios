@@ -14,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::{AppState, Ctx};
 
 /// The API key lives in the OS credential store under this service.
-const KEYRING_SERVICE: &str = "dev.ilien.ogmios";
+const KEYRING_SERVICE: &str = "dev.illien.ogmios";
 const KEYRING_USER: &str = "anthropic-api-key";
 
 fn keyring_error(err: keyring::Error) -> Error {

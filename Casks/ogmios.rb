@@ -1,15 +1,15 @@
 # Homebrew cask, tapped straight from this repository:
-#   brew tap ilien-dev/ogmios https://github.com/ilien-dev/ogmios
+#   brew tap illien-dev/ogmios https://github.com/illien-dev/ogmios
 #   brew install --cask ogmios
 # It always installs the latest release; after that the app updates itself.
 cask "ogmios" do
   version :latest
   sha256 :no_check
 
-  url "https://github.com/ilien-dev/ogmios/releases/latest/download/Ogmios_aarch64.dmg"
+  url "https://github.com/illien-dev/ogmios/releases/latest/download/Ogmios_aarch64.dmg"
   name "Ogmios"
   desc "Speak English, get feedback at the end"
-  homepage "https://github.com/ilien-dev/ogmios"
+  homepage "https://github.com/illien-dev/ogmios"
 
   auto_updates true
   depends_on macos: ">= :big_sur"
@@ -25,8 +25,8 @@ cask "ogmios" do
   end
 
   zap trash: [
-    "~/Library/Application Support/dev.ilien.ogmios",
-    "~/Library/Caches/dev.ilien.ogmios",
-    "~/Library/WebKit/dev.ilien.ogmios",
+    "~/Library/Application Support/dev.illien.ogmios",
+    "~/Library/Caches/dev.illien.ogmios",
+    "~/Library/WebKit/dev.illien.ogmios",
   ]
 end

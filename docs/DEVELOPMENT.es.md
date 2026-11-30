@@ -44,8 +44,8 @@ probado en `src-tauri/src/memory/`, nunca un prompt.
 
 ## La web
 
-La web ([ogmios.ilien.dev](https://ogmios.ilien.dev)) es su propio repositorio,
-[ogmios-site](https://github.com/ilien-dev/ogmios-site), incluido aquí como el
+La web ([ogmios.illien.dev](https://ogmios.illien.dev)) es su propio repositorio,
+[ogmios-site](https://github.com/illien-dev/ogmios-site), incluido aquí como el
 submódulo `site/`. Sus ventanas reproducen la interfaz real, así que después de
 un cambio en la interfaz se vuelve a generar la demo:
 

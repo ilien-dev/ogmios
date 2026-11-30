@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         One idea per issue. Ogmios is a desktop app for macOS and Windows to practice spoken English with Claude: you talk, nobody corrects you mid-sentence, and at the end you get one thing to focus on. Ideas outside that purpose will be declined.
-        Search the [issues](https://github.com/ilien-dev/ogmios/issues?q=is%3Aissue) and [pull requests](https://github.com/ilien-dev/ogmios/pulls?q=is%3Apr) first.
+        Search the [issues](https://github.com/illien-dev/ogmios/issues?q=is%3Aissue) and [pull requests](https://github.com/illien-dev/ogmios/pulls?q=is%3Apr) first.
   - type: textarea
     id: problem
     attributes:
