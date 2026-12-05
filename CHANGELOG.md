@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.6](https://github.com/illien-dev/ogmios/compare/v0.40.5...v0.40.6) (2026-12-05)
+
+
+### Bug Fixes
+
+* keep bordered buttons from flickering under the pointer ([#118](https://github.com/illien-dev/ogmios/issues/118)) ([78b4fb2](https://github.com/illien-dev/ogmios/commit/78b4fb2016c3e59c14b0f0e0899a38beab473fd9))
+
 ## [0.40.5](https://github.com/illien-dev/ogmios/compare/v0.40.4...v0.40.5) (2026-11-29)
 
 
