@@ -22,15 +22,22 @@ function rise(): number {
   return Number(found[1]);
 }
 
+/** The widest border a control has, in px: `border` in `Button`'s variants. */
+const BORDER = 1;
+
 // A control that rises leaves the pointer resting on its lower edge outside
 // it: the hover ends, it drops back under the pointer, and it flickers for as
 // long as the pointer stays there. What it takes the pointer on must reach
-// down as far as it rose.
+// down as far as it rose. It is placed inside the border, so it reaches past
+// the border too: "I don't know", bordered, flickered with a reach of the
+// rise alone.
 test("a button that rises under the pointer keeps the pointer", () => {
   const reach = rule("):hover::after");
   expect(reach).toContain('content: "";');
   expect(reach).toContain("position: absolute;");
-  expect(reach).toContain(`inset: 0 0 -${rise()}px 0;`);
+  expect(reach).toContain(
+    `inset: -${BORDER}px -${BORDER}px -${rise() + BORDER}px;`,
+  );
   expect(css).toMatch(
     /\n {2}button,\r?\n {2}\[role="button"\] \{\r?\n {4}position: relative;/u,
   );

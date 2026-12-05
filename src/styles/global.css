@@ -573,7 +573,9 @@
      * Risen, a button would leave a pointer resting on its lower edge outside
      * it: it drops back under the pointer, rises again, and flickers for as
      * long as the pointer stays. What takes the pointer reaches down as far
-     * as it rose. A link in running text keeps its place, so only buttons.
+     * as it rose. It is placed inside the border, so it first reaches out
+     * past a border as wide as a button has. A link in running text keeps
+     * its place, so only buttons.
      */
     :is(
         button:not(:disabled),
@@ -581,7 +583,7 @@
       ):hover::after {
       content: "";
       position: absolute;
-      inset: 0 0 -2px 0;
+      inset: -1px -1px -3px;
     }
   }
 
